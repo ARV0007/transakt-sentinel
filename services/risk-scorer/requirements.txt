@@ -1,4 +1,4 @@
-fastapi>=0.115
+fastapi>=0.168.3
 uvicorn>=0.30
 aiokafka>=0.11
 httpx>=0.28,<1
