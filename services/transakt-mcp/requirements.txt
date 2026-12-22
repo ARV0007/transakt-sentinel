@@ -2,5 +2,5 @@
 # adapter ecosystem has not settled on it yet. Re-evaluate before upgrading.
 mcp>=1.27,<2
 httpx>=0.28,<1
-uvicorn>=0.30
+uvicorn>=0.58.0
 prometheus_client>=0.20
