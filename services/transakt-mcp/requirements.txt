@@ -3,4 +3,4 @@
 mcp>=1.27,<2
 httpx>=0.28,<1
 uvicorn>=0.30
-prometheus_client>=0.20
+prometheus_client>=0.27.0
