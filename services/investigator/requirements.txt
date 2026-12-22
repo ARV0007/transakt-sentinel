@@ -1,6 +1,6 @@
 fastapi>=0.115
 uvicorn>=0.30
-aiokafka>=0.11
+aiokafka>=0.15.0
 aiosqlite>=0.20
 langgraph>=1.0,<2
 langgraph-checkpoint-sqlite>=3.0
