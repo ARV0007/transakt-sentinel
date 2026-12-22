@@ -5,12 +5,13 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
-from .fakes import FakeTools, case_msg
+from .fakes import ANALYST, FakeTools, case_msg
 
 
 @pytest.fixture
 def data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ANALYST_TOKEN", "analyst-secret")
     monkeypatch.delenv("KAFKA_BOOTSTRAP_SERVERS", raising=False)
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     monkeypatch.delenv("HF_TOKEN", raising=False)
@@ -30,7 +31,7 @@ def wait_for(client, case_id, status, timeout=5):
 
 
 def test_full_case_lifecycle(data_dir):
-    with TestClient(app) as client:
+    with TestClient(app, headers=ANALYST) as client:
         r = client.post("/cases", json=case_msg("burst"))
         assert r.status_code == 201 and r.json()["new"] is True
         cid = r.json()["case_id"]
@@ -49,7 +50,7 @@ def test_full_case_lifecycle(data_dir):
 
 
 def test_flags_from_one_merchant_share_one_case(data_dir):
-    with TestClient(app) as client:
+    with TestClient(app, headers=ANALYST) as client:
         first = client.post("/cases", json=case_msg("burst", "p1")).json()
         again = client.post("/cases", json=case_msg("burst", "p2")).json()
         dup = client.post("/cases", json=case_msg("burst", "p2")).json()     # Kafka redelivery
@@ -62,18 +63,18 @@ def test_flags_from_one_merchant_share_one_case(data_dir):
 
 
 def test_a_paused_case_survives_a_restart(data_dir):
-    with TestClient(app) as client:
+    with TestClient(app, headers=ANALYST) as client:
         cid = client.post("/cases", json=case_msg("burst")).json()["case_id"]
         wait_for(client, cid, "AWAITING_REVIEW")
     # The process is gone. A brand-new app instance, same data directory:
-    with TestClient(app) as client:
+    with TestClient(app, headers=ANALYST) as client:
         assert client.get(f"/cases/{cid}").json()["status"] == "AWAITING_REVIEW"
         r = client.post(f"/cases/{cid}/decision", json={"decision": "DISMISS"})
         assert r.status_code == 200 and r.json()["status"] == "CLOSED"
 
 
 def test_bad_decision_value_is_422_and_case_stays_open(data_dir):
-    with TestClient(app) as client:
+    with TestClient(app, headers=ANALYST) as client:
         cid = client.post("/cases", json=case_msg("burst")).json()["case_id"]
         wait_for(client, cid, "AWAITING_REVIEW")
         assert client.post(f"/cases/{cid}/decision", json={"decision": "BLOCK"}).status_code == 422
@@ -81,13 +82,13 @@ def test_bad_decision_value_is_422_and_case_stays_open(data_dir):
 
 
 def test_unknown_case_is_404(data_dir):
-    with TestClient(app) as client:
+    with TestClient(app, headers=ANALYST) as client:
         assert client.get("/cases/nope").status_code == 404
         assert client.post("/cases/nope/decision", json={"decision": "DISMISS"}).status_code == 404
 
 
 def test_review_page_and_health(data_dir):
-    with TestClient(app) as client:
+    with TestClient(app, headers=ANALYST) as client:
         assert "Sentinel" in client.get("/").text
         h = client.get("/health").json()
         assert h["status"] == "UP" and h["llm"] == "rules-only"
@@ -100,7 +101,7 @@ def test_metrics_reflect_the_case_lifecycle(data_dir):
                 return float(line.rsplit(" ", 1)[1])
         return 0.0
 
-    with TestClient(app) as client:
+    with TestClient(app, headers=ANALYST) as client:
         before = client.get("/metrics").text
         cid = client.post("/cases", json=case_msg("burst", "m1")).json()["case_id"]
         client.post("/cases", json=case_msg("burst", "m2"))
@@ -116,7 +117,7 @@ def test_metrics_reflect_the_case_lifecycle(data_dir):
 def test_feedback_exports_decisions_as_labels(data_dir):
     feats = {"count_2m": 12, "count_10m": 14, "history_count": 30, "amount_ratio": 1.1,
              "log_amount": 4.9, "merchant_age_min": None, "failed_ratio_10m": 0.0}
-    with TestClient(app) as client:
+    with TestClient(app, headers=ANALYST) as client:
         a = client.post("/cases", json={**case_msg("burst", "f1"), "features": feats}).json()["case_id"]
         b = client.post("/cases", json={**case_msg("calm", "f2", reasons=["MODEL_ONLY"]), "features": feats}).json()["case_id"]
         client.post("/cases", json={**case_msg("spike", "f3", reasons=["AMOUNT_SPIKE"]), "features": feats})  # left undecided

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
-from .fakes import FakeTools
+from .fakes import ANALYST, FakeTools
 
 PID = "11111111-2222-3333-4444-555555555555"
 
@@ -13,11 +13,12 @@ PID = "11111111-2222-3333-4444-555555555555"
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ANALYST_TOKEN", "analyst-secret")
     monkeypatch.setenv("A2A_TOKEN", "agent-secret")
     for k in ("KAFKA_BOOTSTRAP_SERVERS", "LLM_API_KEY", "HF_TOKEN"):
         monkeypatch.delenv(k, raising=False)
     app.state.tools_override = FakeTools()
-    with TestClient(app) as c:
+    with TestClient(app, headers=ANALYST) as c:
         yield c
     app.state.tools_override = None
 

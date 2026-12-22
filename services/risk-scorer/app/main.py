@@ -20,6 +20,7 @@ from fastapi import FastAPI, Query
 from prometheus_client import make_asgi_app
 
 from . import metrics
+from .auth import AnalystAuth
 
 from .features import state_from_env
 from .model import RiskModel, load_bundle
@@ -89,7 +90,7 @@ def build_scorer():
     model = RiskModel(load_bundle())
     client = TransaktClient(os.environ.get("TRANSAKT_URL", "http://localhost:8080"),
                             os.environ.get("ADMIN_EMAIL", "sentinel-admin@transakt.local"),
-                            os.environ.get("ADMIN_PASSWORD", "change-me-sentinel"))
+                            os.environ.get("ADMIN_PASSWORD", ""))
     state = state_from_env(os.environ.get("REDIS_URL"))
     log.info("feature state: %s", type(state).__name__)
     return Scorer(model, store, MerchantDirectory(client), state)
@@ -113,6 +114,7 @@ async def lifespan(app):
 
 app = FastAPI(title="risk-scorer", lifespan=lifespan)
 app.mount("/metrics", make_asgi_app())
+app.add_middleware(AnalystAuth, open_paths=["/health", "/metrics"])     # scores name merchants and amounts
 
 
 @app.get("/health")

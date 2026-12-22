@@ -138,7 +138,7 @@ You need Docker Desktop, Python 3.12 and Transakt cloned next to this repo
 ./sentinel.sh eval        # grades the run -> eval/results/latest.md
 ```
 
-Then open **http://localhost:8003** to review cases and **http://localhost:3000** for the Grafana
+Then open **http://localhost:8003** (any user name; the password is `ANALYST_TOKEN` from `.env`) to review cases and **http://localhost:3000** for the Grafana
 dashboard. `./sentinel.sh demo` runs all four. After deciding a few cases, `./sentinel.sh retrain`
 retrains the scorer on your decisions.
 

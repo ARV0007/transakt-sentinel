@@ -10,6 +10,9 @@
 #
 # Paths use ${SENTINEL_DIR} because with several -f files, Compose resolves
 # relative paths from the FIRST file's folder (Transakt's), not this one's.
+#
+# Every port is published on 127.0.0.1 only: this Mac can open them, the rest of
+# the Wi-Fi cannot.
 
 services:
   # Adjustments to Transakt's app for local fraud simulation only.
@@ -20,6 +23,7 @@ services:
       # would not be the burst we planted.
       RATE_LIMIT_PER_MINUTE: "100000"
       LOGIN_RATE_LIMIT_PER_MINUTE: "100"
+      SIGNUP_RATE_LIMIT_PER_MINUTE: "100"      # the simulator signs up ~22 merchants at once
 
   transakt-mcp:
     build: ${SENTINEL_DIR:?run ./sentinel.sh instead of docker compose directly}/services/transakt-mcp
@@ -27,7 +31,7 @@ services:
     environment:
       TRANSAKT_URL: http://app:8080
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     depends_on:
       - app
     healthcheck:
@@ -46,7 +50,7 @@ services:
       # Merchant history now survives a scorer restart.
       REDIS_URL: redis://redis:6379/2
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     volumes:
       - sentinel-scores:/data
     depends_on:
@@ -67,7 +71,7 @@ services:
       MCP_URL: http://transakt-mcp:8001/mcp
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     ports:
-      - "8003:8003"
+      - "127.0.0.1:8003:8003"
     volumes:
       - sentinel-cases:/data
     depends_on:
@@ -87,7 +91,7 @@ services:
     volumes:
       - ${SENTINEL_DIR}/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     depends_on:
       - risk-scorer
       - investigator
@@ -96,8 +100,11 @@ services:
   grafana:
     image: grafana/grafana:12.1.0
     environment:
-      # Local demo: open the dashboard without logging in (read-only viewer).
-      # Admin is still admin/admin for editing. Never expose this port publicly.
+      # Local demo: open the dashboard without logging in (read-only viewer). No admin
+      # account is created at all, so there is no admin/admin to find; edit the JSON in
+      # monitoring/ instead.
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/sentinel.json
@@ -105,7 +112,7 @@ services:
       - ${SENTINEL_DIR}/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ${SENTINEL_DIR}/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
 

@@ -2,6 +2,8 @@
 
 from app.toolbox import ToolError
 
+ANALYST = {"Authorization": "Bearer analyst-secret"}      # matches ANALYST_TOKEN in the fixtures
+
 # merchant id -> what the MCP tools would report about it
 MERCHANTS = {
     "burst": {"activity30": {"payments": 31, "failed": 2, "max_in_any_2_minutes": 30, "avg_per_minute": 1.03},
