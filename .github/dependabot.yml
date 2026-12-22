@@ -1,0 +1,15 @@
+# Weekly pull requests for outdated or vulnerable dependencies; CI tests each one.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /services/transakt-mcp
+    schedule: {interval: weekly}
+  - package-ecosystem: pip
+    directory: /services/risk-scorer
+    schedule: {interval: weekly}
+  - package-ecosystem: pip
+    directory: /services/investigator
+    schedule: {interval: weekly}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}

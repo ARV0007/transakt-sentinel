@@ -31,7 +31,7 @@ from .transakt_client import TransaktClient
 client = TransaktClient(
     base_url=os.environ.get("TRANSAKT_URL", "http://localhost:8080"),
     email=os.environ.get("ADMIN_EMAIL", "sentinel-admin@transakt.local"),
-    password=os.environ.get("ADMIN_PASSWORD", "change-me-sentinel"),
+    password=os.environ.get("ADMIN_PASSWORD", ""),
 )
 
 # stateless_http + json_response: each tool call is one plain HTTP request and

@@ -2,7 +2,7 @@
 investigator: consumes `fraud.cases`, investigates with a LangGraph agent,
 and waits for an analyst's decision.
 
-API (port 8003)
+API (port 8003). All of it needs ANALYST_TOKEN except /health and /metrics; see auth.py.
   GET  /                      analyst review page
   GET  /health
   GET  /cases?status=...      list cases
@@ -20,14 +20,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import aiosqlite
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import BaseModel, Field
 
 from . import metrics
-from .a2a_agent import mount_a2a
+from .a2a_agent import RPC_PATH, mount_a2a
+from .auth import AnalystAuth
 from .graph import DECISIONS, build_graph
 from .llm import build_llm
 from .service import CaseError, CaseService
@@ -102,23 +103,25 @@ app = FastAPI(title="investigator", lifespan=lifespan)
 app.state.tools_override = None     # tests inject fakes here
 app.state.llm_override = None
 mount_a2a(app)                      # /.well-known/agent-card.json and POST /a2a
+# Everything else needs ANALYST_TOKEN. /a2a checks its own token; /metrics holds counts only.
+app.add_middleware(AnalystAuth, open_paths=["/health", "/metrics", "/.well-known/agent-card.json", RPC_PATH])
 
 
 class CaseIn(BaseModel):
-    payment_id: str
-    merchant_id: str
-    amount_paise: int = Field(gt=0)
-    currency: str = "INR"
-    status: str | None = "CAPTURED"
+    payment_id: str = Field(min_length=1, max_length=100)
+    merchant_id: str = Field(min_length=1, max_length=100)
+    amount_paise: int = Field(gt=0, le=10**15)
+    currency: str = Field("INR", pattern="^[A-Z]{3}$")
+    status: str | None = Field("CAPTURED", max_length=30)
     score: float = 0.0
-    reasons: list[str] = []
-    features: dict = {}
+    reasons: list[str] = Field([], max_length=20)
+    features: dict[str, float | int | None] = Field({}, max_length=50)
 
 
 class DecisionIn(BaseModel):
-    decision: str
-    note: str = ""
-    analyst: str = "analyst"
+    decision: str = Field(max_length=30)
+    note: str = Field("", max_length=2000)
+    analyst: str = Field("analyst", max_length=100)
 
 
 def _svc():
@@ -147,7 +150,7 @@ def prometheus_metrics():
 
 
 @app.get("/feedback")
-def feedback(limit: int = 5000):
+def feedback(limit: int = Query(5000, ge=1, le=20000)):
     """
     Analyst decisions as training labels, for `./sentinel.sh retrain`.
 
@@ -155,7 +158,7 @@ def feedback(limit: int = 5000):
     opened it, and the human's verdict. CONFIRM_FRAUD -> 1, DISMISS -> 0.
     """
     rows = []
-    for c in _svc().store.list("CLOSED", min(limit, 20000)):
+    for c in _svc().store.list("CLOSED", limit):
         d, t = c.get("decision") or {}, c.get("trigger") or {}
         if d.get("decision") not in DECISIONS or not t.get("features"):
             continue
@@ -167,8 +170,8 @@ def feedback(limit: int = 5000):
 
 
 @app.get("/cases")
-def list_cases(status: str | None = None, limit: int = 200):
-    return _svc().store.list(status, min(limit, 1000))
+def list_cases(status: str | None = None, limit: int = Query(200, ge=1, le=1000)):
+    return _svc().store.list(status, limit)
 
 
 @app.get("/cases/{case_id}")

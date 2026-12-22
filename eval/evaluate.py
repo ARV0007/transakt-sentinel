@@ -26,7 +26,9 @@ from statistics import median
 
 
 def get(url):
-    with urllib.request.urlopen(url, timeout=15) as r:
+    # Both services want the analyst login; ./sentinel.sh eval loads it from .env.
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {os.environ.get('ANALYST_TOKEN', '')}"})
+    with urllib.request.urlopen(req, timeout=15) as r:
         return json.loads(r.read())
 
 

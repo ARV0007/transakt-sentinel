@@ -28,14 +28,18 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
 FAKE, MCP, SCORER, INV = 18080, 18001, 18002, 18003
-ADMIN = ("sentinel-admin@transakt.local", "change-me-sentinel")
+ADMIN = ("sentinel-admin@transakt.local", "e2e-" + os.urandom(8).hex())
 TOKEN = "e2e-" + os.urandom(8).hex()
 A2A_TOKEN = "e2e-a2a-" + os.urandom(8).hex()
+ANALYST_TOKEN = "e2e-analyst-" + os.urandom(8).hex()
+os.environ["ANALYST_TOKEN"] = ANALYST_TOKEN          # eval/evaluate.py reads it from the environment
 
 
 def http(method, url, body=None, headers=None):
     req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method)
     req.add_header("Content-Type", "application/json")
+    if f":{INV}/" in url or f":{SCORER}/" in url:
+        req.add_header("Authorization", f"Bearer {ANALYST_TOKEN}")
     for k, v in (headers or {}).items():
         req.add_header(k, v)
     with urllib.request.urlopen(req, timeout=20) as r:
@@ -107,13 +111,13 @@ def main():
         scores_db = os.path.join(tmp, "scores.db")
         procs.append(start([PY, "-m", "uvicorn", "app.main:app", "--port", str(SCORER)],
                            os.path.join(ROOT, "services", "risk-scorer"),
-                           {**common, "MODEL_PATH": model, "SCORES_DB": scores_db, "KAFKA_BOOTSTRAP_SERVERS": ""}, log))
+                           {**common, "MODEL_PATH": model, "SCORES_DB": scores_db, "ANALYST_TOKEN": ANALYST_TOKEN, "KAFKA_BOOTSTRAP_SERVERS": ""}, log))
         wait(f"http://127.0.0.1:{SCORER}/health", "risk-scorer")
 
         procs.append(start([PY, "-m", "uvicorn", "app.main:app", "--port", str(INV)],
                            os.path.join(ROOT, "services", "investigator"),
                            {"DATA_DIR": os.path.join(tmp, "inv"), "MCP_URL": f"http://127.0.0.1:{MCP}/mcp", "MCP_TOKEN": TOKEN,
-                            "A2A_TOKEN": A2A_TOKEN, "KAFKA_BOOTSTRAP_SERVERS": "", "LLM_API_KEY": "", "HF_TOKEN": ""}, log))
+                            "A2A_TOKEN": A2A_TOKEN, "ANALYST_TOKEN": ANALYST_TOKEN, "KAFKA_BOOTSTRAP_SERVERS": "", "LLM_API_KEY": "", "HF_TOKEN": ""}, log))
         wait(f"http://127.0.0.1:{INV}/health", "investigator")
 
         labels = os.path.join(tmp, "labels.csv")
@@ -177,7 +181,7 @@ def main():
         print("  (Ignore the latency row here: this harness replays every event AFTER the simulation "
               "ends. With real Kafka, send-to-score is roughly the outbox's 5 s sweep.)")
         if args.keep_running:
-            print(f"\nStill running. Review page: http://127.0.0.1:{INV}   Agent card: "
+            print(f"\nStill running. Review page: http://127.0.0.1:{INV} (any user name, password {ANALYST_TOKEN})   Agent card: "
                   f"http://127.0.0.1:{INV}/.well-known/agent-card.json   Ctrl-C to stop.", flush=True)
             try:
                 while True:
