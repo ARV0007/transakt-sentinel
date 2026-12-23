@@ -1,15 +1,22 @@
-# Weekly pull requests for outdated or vulnerable dependencies; CI tests each one.
+# One grouped pull request per ecosystem, once a month; CI tests it.
+# Big (major) version jumps are left out: they need reading and are done by hand.
+# Updates that fix a known vulnerability are separate (Settings > Advanced Security)
+# and are not held back by the rules here.
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: /services/transakt-mcp
-    schedule: {interval: weekly}
-  - package-ecosystem: pip
-    directory: /services/risk-scorer
-    schedule: {interval: weekly}
-  - package-ecosystem: pip
-    directory: /services/investigator
-    schedule: {interval: weekly}
+    directories: [/services/transakt-mcp, /services/risk-scorer, /services/investigator]
+    schedule: {interval: monthly}
+    groups:
+      pip: {patterns: ["*"]}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
-    schedule: {interval: weekly}
+    schedule: {interval: monthly}
+    groups:
+      github-actions: {patterns: ["*"]}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
